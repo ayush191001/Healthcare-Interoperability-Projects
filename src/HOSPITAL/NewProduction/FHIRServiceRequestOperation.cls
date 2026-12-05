@@ -11,10 +11,17 @@ Method SendServiceRequest(pRequest As HOSPITAL.NewProduction.FHIRServiceRequestR
 {
     Set pResponse = ##class(HOSPITAL.NewProduction.FHIRServiceRequestResponse).%New()
 
+    // NOTE: "Quit <value>" is not allowed directly inside a Catch block (same
+    // restriction as "Quit <value>" inside a FOR loop) - it only exits the Try/Catch,
+    // discarding the value. Set a flag inside Catch, then Quit with it afterward.
+    Set tParseError = ""
     Try {
         Set tResource = ##class(%DynamicObject).%FromJSON(pRequest.ServiceRequestJSON)
     } Catch ex {
-        Quit $$$ERROR($$$GeneralError, "Invalid FHIR ServiceRequest JSON")
+        Set tParseError = "Invalid FHIR ServiceRequest JSON"
+    }
+    If tParseError '= "" {
+        Quit $$$ERROR($$$GeneralError, tParseError)
     }
 
     If '$IsObject(tResource) {

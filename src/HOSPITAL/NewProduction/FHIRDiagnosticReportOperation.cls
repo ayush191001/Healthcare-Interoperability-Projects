@@ -10,10 +10,17 @@ Method SendDiagnosticReport(pRequest As HOSPITAL.NewProduction.FHIRDiagnosticRep
 {
     Set pResponse = ##class(HOSPITAL.NewProduction.FHIRDiagnosticReportResponse).%New()
 
+    // NOTE: "Quit <value>" is not allowed directly inside a Catch block (same
+    // restriction as "Quit <value>" inside a FOR loop) - it only exits the Try/Catch,
+    // discarding the value. Set a flag inside Catch, then Quit with it afterward.
+    Set tParseError = ""
     Try {
         Set tResource = ##class(%DynamicObject).%FromJSON(pRequest.DiagnosticReportJSON)
     } Catch ex {
-        Quit $$$ERROR($$$GeneralError, "Invalid FHIR DiagnosticReport JSON")
+        Set tParseError = "Invalid FHIR DiagnosticReport JSON"
+    }
+    If tParseError '= "" {
+        Quit $$$ERROR($$$GeneralError, tParseError)
     }
 
     If '$IsObject(tResource) {

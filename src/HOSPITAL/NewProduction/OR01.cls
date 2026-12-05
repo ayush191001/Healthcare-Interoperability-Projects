@@ -598,11 +598,11 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 
         <trace value='"ServiceRequest created: "_context.ServiceRequestReference'/>
 
-        <foreach property="context.ObxRecords" key="k" value="v">
+        <foreach property="context.ObxRecords" key="k">
 
             <code name="PrepareObservation">
                 <![CDATA[
-                    SET context.CurrentObxRecord = v
+                    SET context.CurrentObxRecord = context.ObxRecords.GetAt(k)
                     SET tSC = ##class(HOSPITAL.NewProduction.OR01).BuildObservation(
                         context.FillerOrderNumber,
                         context.PatientIdentifier,
@@ -700,7 +700,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
                 ]]>
             </code>
             <trace value='"ORU R01 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
-            <alert text='"ORU R01 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
+            <alert value='"ORU R01 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
         </catchall>
         </faulthandlers>
         </scope>

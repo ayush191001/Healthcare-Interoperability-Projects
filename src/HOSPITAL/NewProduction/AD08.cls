@@ -230,7 +230,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
                 ]]>
             </code>
             <trace value='"A08 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
-            <alert text='"A08 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
+            <alert value='"A08 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
         </catchall>
         </faulthandlers>
         </scope>

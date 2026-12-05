@@ -9,10 +9,17 @@ Method SendObservation(pRequest As HOSPITAL.NewProduction.FHIRObservationRequest
 {
     Set pResponse = ##class(HOSPITAL.NewProduction.FHIRObservationResponse).%New()
 
+    // NOTE: "Quit <value>" is not allowed directly inside a Catch block (same
+    // restriction as "Quit <value>" inside a FOR loop) - it only exits the Try/Catch,
+    // discarding the value. Set a flag inside Catch, then Quit with it afterward.
+    Set tParseError = ""
     Try {
         Set tResource = ##class(%DynamicObject).%FromJSON(pRequest.ObservationJSON)
     } Catch ex {
-        Quit $$$ERROR($$$GeneralError, "Invalid FHIR Observation JSON")
+        Set tParseError = "Invalid FHIR Observation JSON"
+    }
+    If tParseError '= "" {
+        Quit $$$ERROR($$$GeneralError, tParseError)
     }
 
     If '$IsObject(tResource) {
