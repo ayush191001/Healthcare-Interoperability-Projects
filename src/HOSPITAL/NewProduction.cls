@@ -41,6 +41,8 @@ XData ProductionDefinition
   </Item>
   <Item Name="HOSPITAL.NewProduction.AD08" Category="ADT_FHIR_Process" ClassName="HOSPITAL.NewProduction.AD08" PoolSize="1" Enabled="true" Foreground="false" Comment="ADT A08 patient demographic update: search/verify/merge/update the matching FHIR Patient." LogTraceEvents="true" Schedule="">
   </Item>
+  <Item Name="HOSPITAL.NewProduction.OR01" Category="Lab_FHIR_Process" ClassName="HOSPITAL.NewProduction.OR01" PoolSize="1" Enabled="true" Foreground="false" Comment="ORU R01 lab result processing: builds and posts FHIR ServiceRequest, Observation(s) and DiagnosticReport." LogTraceEvents="true" Schedule="">
+  </Item>
   <Item Name="FHIRPatientOperation" Category="" ClassName="HOSPITAL.NewProduction.FHIRPatientOperation" PoolSize="1" Enabled="true" Foreground="false" Comment="" LogTraceEvents="false" Schedule="">
     <Setting Target="Adapter" Name="ExtraHeaders">Content-Type:application/fhir+json,Accept:application/fhir+json</Setting>
     <Setting Target="Adapter" Name="HTTPPort">443</Setting>
@@ -53,6 +55,27 @@ XData ProductionDefinition
     <Setting Target="Adapter" Name="HTTPServer">hapi.fhir.org</Setting>
     <Setting Target="Adapter" Name="SSLConfig">FHIRClientTLS</Setting>
     <Setting Target="Adapter" Name="URL">/baseR4/Encounter</Setting>
+  </Item>
+  <Item Name="FHIRServiceRequestOperation" Category="" ClassName="HOSPITAL.NewProduction.FHIRServiceRequestOperation" PoolSize="1" Enabled="true" Foreground="false" Comment="" LogTraceEvents="false" Schedule="">
+    <Setting Target="Adapter" Name="ExtraHeaders">Content-Type:application/fhir+json,Accept:application/fhir+json</Setting>
+    <Setting Target="Adapter" Name="HTTPPort">443</Setting>
+    <Setting Target="Adapter" Name="HTTPServer">hapi.fhir.org</Setting>
+    <Setting Target="Adapter" Name="SSLConfig">FHIRClientTLS</Setting>
+    <Setting Target="Adapter" Name="URL">/baseR4/ServiceRequest</Setting>
+  </Item>
+  <Item Name="FHIRObservationOperation" Category="" ClassName="HOSPITAL.NewProduction.FHIRObservationOperation" PoolSize="1" Enabled="true" Foreground="false" Comment="" LogTraceEvents="false" Schedule="">
+    <Setting Target="Adapter" Name="ExtraHeaders">Content-Type:application/fhir+json,Accept:application/fhir+json</Setting>
+    <Setting Target="Adapter" Name="HTTPPort">443</Setting>
+    <Setting Target="Adapter" Name="HTTPServer">hapi.fhir.org</Setting>
+    <Setting Target="Adapter" Name="SSLConfig">FHIRClientTLS</Setting>
+    <Setting Target="Adapter" Name="URL">/baseR4/Observation</Setting>
+  </Item>
+  <Item Name="FHIRDiagnosticReportOperation" Category="" ClassName="HOSPITAL.NewProduction.FHIRDiagnosticReportOperation" PoolSize="1" Enabled="true" Foreground="false" Comment="" LogTraceEvents="false" Schedule="">
+    <Setting Target="Adapter" Name="ExtraHeaders">Content-Type:application/fhir+json,Accept:application/fhir+json</Setting>
+    <Setting Target="Adapter" Name="HTTPPort">443</Setting>
+    <Setting Target="Adapter" Name="HTTPServer">hapi.fhir.org</Setting>
+    <Setting Target="Adapter" Name="SSLConfig">FHIRClientTLS</Setting>
+    <Setting Target="Adapter" Name="URL">/baseR4/DiagnosticReport</Setting>
   </Item>
 </Production>
 }

@@ -44,6 +44,15 @@ XData RuleDefinition [ XMLNamespace = "http://www.intersystems.com/rule" ]
 </when>
 </rule>
 
+<!-- Route ORU R01 lab results to the OR01 workflow (Phase 2). -->
+<rule name="RouteORU_R01">
+<constraint name="source" value="ADT_TCP_Service"></constraint>
+<constraint name="docName" value="ORU_R01"></constraint>
+<when condition="1" comment="Process ORU R01 lab results">
+<send transform="" target="HOSPITAL.NewProduction.OR01"></send>
+</when>
+</rule>
+
 </ruleSet>
 </ruleDefinition>
 }

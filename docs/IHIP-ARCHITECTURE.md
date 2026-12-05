@@ -24,13 +24,14 @@ The Encounter operation performs POST/conditional-create for admission and a sep
 - A01 admission → FHIR Patient create → FHIR Encounter create, with registry-based idempotency and fault handling.
 - A08 patient update → FHIR Patient search by MRN → verify exactly one match → merge supplied fields only → version-aware PUT, with registry-based idempotency and fault handling.
 - A03 discharge → FHIR Encounter search by visit number + patient MRN → verify Encounter.subject resolves to the correct Patient → verify Encounter is `in-progress` → PUT `status=finished` + `period.end`, with registry-based idempotency, its own discharge-time idempotency check, and fault handling.
-- All three failure paths persist a durable `AlertLog` row in addition to the `MessageRegistry` FAILED status.
+- **(Phase 2) ORU R01 lab results** → OR01 builds and posts a FHIR `ServiceRequest` (from OBR), one `Observation` per OBX segment (looped via BPL `<foreach>`), then a `DiagnosticReport` tying them together (`basedOn` the ServiceRequest, `result[]` the Observations) — all three via conditional-create, with registry-based idempotency and fault handling. `Patient`/`Encounter` are referenced by **logical identifier** (`{"identifier":{"system":...,"value":...}}`), not by a literal FHIR id — no search step needed, unlike A03/A08, because OR01 only ever creates new resources, it never updates one it must first find.
+- All failure paths persist a durable `AlertLog` row in addition to the `MessageRegistry` FAILED status.
+- **(Phase 2) Hardened HTTP retry**: `FHIRRetryUtils.SendWithRetry` wraps the three new Phase 2 operations (ServiceRequest/Observation/DiagnosticReport) and retries a transient failure (transport-level error, or HTTP 429/502/503/504) up to 3 attempts with exponential backoff (1s/2s/4s). Safe only because every wrapped call is a conditional-create. The original A01/A03/A08 operations are unchanged — they still send once — since retrofitting working code wasn't needed for this phase; it's a natural later cleanup.
 - Synthetic test messages and expected outcomes: `test-messages/README.md`.
 
-**Not yet implemented** (see Phases 2+ in the six-month roadmap):
-- Observation, DiagnosticReport, ServiceRequest FHIR resources.
+**Not yet implemented** (see Phases 3+ in the six-month roadmap):
 - A dedicated `IntegrationException` exception-classification layer (today, `AlertLog`/`MessageRegistry.ErrorDetails` serve this role in a simpler form).
-- Retry/recovery automation, timeout handling beyond what `EnsLib.HTTP.OutboundAdapter` defaults provide.
+- Retrying the original A01/A03/A08 FHIR operations (they still send once; only the new Phase 2 operations use `FHIRRetryUtils`).
 - Python AI service, MCP server, human-approval workflow, React dashboard.
 
 ## Target A03 workflow
