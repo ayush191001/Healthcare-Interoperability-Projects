@@ -226,6 +226,21 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
                     SET tError = ..%Context.%LastError
                     SET tErrorText = $System.Status.GetOneStatusText(tError)
                     SET tSC = ##class(HOSPITAL.NewProduction.MessageRegistry).FailMessage(context.RegistryID,tErrorText)
+
+                    // Phase 3: additive structured exception record (does not replace the
+                    // FailMessage/alert above, which still run exactly as before).
+                    SET tCorrelation = ##class(%DynamicObject).%New()
+                    SET tCorrelation.patientIdentifier = context.PatientIdentifier
+                    SET tSC2 = ##class(HOSPITAL.NewProduction.IntegrationException).RaiseException(
+                        "HOSPITAL.NewProduction.AD08",
+                        context.RegistryID,
+                        context.MessageControlID,
+                        "ADT^A08",
+                        "UNKNOWN_ERROR",
+                        tErrorText,
+                        tCorrelation.%ToJSON()
+                    )
+
                     SET status = tError
                 ]]>
             </code>

@@ -509,6 +509,23 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
                             SET tError = ..%Context.%LastError
                             SET tErrorText = $System.Status.GetOneStatusText(tError)
                             SET tSC = ##class(HOSPITAL.NewProduction.MessageRegistry).FailMessage(context.RegistryID,tErrorText)
+
+                            // Phase 3: additive structured exception record (does not replace
+                            // the FailMessage/alert above, which still run exactly as before).
+                            // AD01's context carries no separate MessageControlID/patient
+                            // identifier property (unlike AD03/AD08/OR01) - RegistryID alone is
+                            // enough to join back to MessageRegistry for those details, so
+                            // MessageControlID and CorrelationContext are passed empty here.
+                            SET tSC2 = ##class(HOSPITAL.NewProduction.IntegrationException).RaiseException(
+                                "HOSPITAL.NewProduction.AD01",
+                                context.RegistryID,
+                                "",
+                                "ADT^A01",
+                                "UNKNOWN_ERROR",
+                                tErrorText,
+                                ""
+                            )
+
                             SET status = tError
                         ]]>
                     </code>
