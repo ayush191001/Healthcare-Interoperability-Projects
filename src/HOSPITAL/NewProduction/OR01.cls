@@ -488,6 +488,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
         <property name="ServiceRequestReference" type="%String"/>
 
         <property name="ObxRecords" type="%ListOfDataTypes"/>
+        <property name="ObxIndex" type="%Integer"/>
         <property name="CurrentObxRecord" type="%String">
             <parameters><parameter name="MAXLEN" value="2000"/></parameters>
         </property>
@@ -598,11 +599,27 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 
         <trace value='"ServiceRequest created: "_context.ServiceRequestReference'/>
 
-        <foreach property="context.ObxRecords" key="k">
+        <code name="InitObxLoop">
+            <![CDATA[
+                // Replaces <foreach>: its "key" variable (k) turned out NOT to be a plain
+                // ObjectScript local reachable from a nested <code> activity's CDATA (that
+                // was my mistaken assumption last round) - it crashed at runtime with
+                // <UNDEFINED> *k even though it compiled cleanly. A <while> driven by a
+                // context-tracked index avoids that guesswork entirely: it uses the exact
+                // same "context.property" referencing style already proven correct by the
+                // <if condition='context.IsDuplicate=0'> check just above, which both
+                // compiled AND ran correctly on the real IRIS instance.
+                SET context.ObxIndex = 0
+            ]]>
+        </code>
+
+        <while condition='context.ObxIndex &lt; context.ObxRecords.Count()'>
+        <sequence>
 
             <code name="PrepareObservation">
                 <![CDATA[
-                    SET context.CurrentObxRecord = context.ObxRecords.GetAt(k)
+                    SET context.ObxIndex = context.ObxIndex + 1
+                    SET context.CurrentObxRecord = context.ObxRecords.GetAt(context.ObxIndex)
                     SET tSC = ##class(HOSPITAL.NewProduction.OR01).BuildObservation(
                         context.FillerOrderNumber,
                         context.PatientIdentifier,
@@ -641,7 +658,8 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 
             <trace value='"Observation created: "_context.CurrentObservationLocation'/>
 
-        </foreach>
+        </sequence>
+        </while>
 
         <code name="PrepareDiagnosticReport">
             <![CDATA[
