@@ -3,7 +3,10 @@ Class HOSPITAL.NewProduction.AD03 Extends Ens.BusinessProcessBPL
 
 ClassMethod ParseA03Message(
     message As EnsLib.HL7.Message,
-    Output dischargeRequest As HOSPITAL.NewProduction.FHIRDischargeRequest
+    Output dischargeRequest As HOSPITAL.NewProduction.FHIRDischargeRequest,
+    Output sendingApplication As %String,
+    Output sendingFacility As %String,
+    Output messageType As %String
 ) As %Status
 {
     Set tSC = $$$OK
@@ -51,6 +54,8 @@ ClassMethod ParseA03Message(
     // Extract MSH fields
     Set messageType = $PIECE(msh, "|", 9)
     Set messageControlID = $PIECE(msh, "|", 10)
+    Set sendingApplication = $PIECE(msh, "|", 3)
+    Set sendingFacility = $PIECE(msh, "|", 4)
 
     If ($PIECE(messageType, "^", 1) '= "ADT") ||
        ($PIECE(messageType, "^", 2) '= "A03") {
@@ -59,6 +64,14 @@ ClassMethod ParseA03Message(
 
     If messageControlID = "" {
         Quit $$$ERROR($$$GeneralError, "MSH-10 Message Control ID is missing")
+    }
+
+    If sendingApplication = "" {
+        Quit $$$ERROR($$$GeneralError, "MSH-3 Sending Application is missing")
+    }
+
+    If sendingFacility = "" {
+        Quit $$$ERROR($$$GeneralError, "MSH-4 Sending Facility is missing")
     }
 
     // Extract PID-3 Patient Identifier
@@ -123,6 +136,11 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 
         <property name="FHIRResourceLocation" type="%String"/>
 
+        <property name="RegistryID" type="%String"/>
+
+        <property name="IsDuplicate" type="%Boolean"/>
+
+        <property name="DuplicateStatus" type="%String"/>
 
     </context>
 
@@ -132,7 +150,10 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
             <![CDATA[
                 SET tSC = ##class(HOSPITAL.NewProduction.AD03).ParseA03Message(
                     request,
-                    .dischargeRequest
+                    .dischargeRequest,
+                    .sendingApplication,
+                    .sendingFacility,
+                    .messageType
                 )
 
                 IF $$$ISERR(tSC) {
@@ -144,8 +165,30 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
                 SET context.VisitNumber = dischargeRequest.VisitNumber
                 SET context.DischargeDateTime = dischargeRequest.DischargeDateTime
                 SET context.MessageControlID = dischargeRequest.MessageControlID
+
+                SET tSC = ##class(HOSPITAL.NewProduction.MessageRegistry).ClaimMessage(
+                    sendingApplication,
+                    sendingFacility,
+                    context.MessageControlID,
+                    messageType,
+                    .registryID,
+                    .isDuplicate,
+                    .existingStatus
+                )
+                IF $$$ISERR(tSC) {
+                    SET status = tSC
+                    QUIT
+                }
+                SET context.RegistryID = registryID
+                SET context.IsDuplicate = isDuplicate
+                SET context.DuplicateStatus = existingStatus
             ]]>
         </code>
+
+        <if condition='context.IsDuplicate=0'>
+        <true>
+        <scope>
+        <sequence>
 
         <trace value='"ADT A03 validated; ControlID="_context.MessageControlID'/>
 
@@ -170,6 +213,40 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
         </call>
 
         <trace value='"A03 FHIR Encounter discharge completed; HTTP "_context.FHIRStatusCode_" "_context.FHIRStatusLine'/>
+
+        <code name="MarkA03Completed">
+            <![CDATA[
+                SET tSC = ##class(HOSPITAL.NewProduction.MessageRegistry).CompleteMessage(context.RegistryID)
+                IF $$$ISERR(tSC) {
+                    SET status = tSC
+                    QUIT
+                }
+            ]]>
+        </code>
+
+        <trace value='"A03 message registry marked COMPLETED; ID="_context.RegistryID'/>
+
+        </sequence>
+        <faulthandlers>
+        <catchall>
+            <code name="MarkA03Failed">
+                <![CDATA[
+                    SET tError = ..%Context.%LastError
+                    SET tErrorText = $System.Status.GetOneStatusText(tError)
+                    SET tSC = ##class(HOSPITAL.NewProduction.MessageRegistry).FailMessage(context.RegistryID,tErrorText)
+                    SET status = tError
+                ]]>
+            </code>
+            <trace value='"A03 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
+            <alert text='"A03 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
+        </catchall>
+        </faulthandlers>
+        </scope>
+        </true>
+        <false>
+            <trace value='"Duplicate A03 ignored; registry ID="_context.RegistryID_" existing status="_context.DuplicateStatus'/>
+        </false>
+        </if>
 
     </sequence>
 

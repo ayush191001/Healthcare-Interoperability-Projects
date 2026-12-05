@@ -2,19 +2,36 @@
 
 ## Purpose
 
-Extend the existing InterSystems IRIS healthcare integration project into an intelligent, auditable interoperability platform. The first vertical slice is ADT A03 discharge processing with deterministic FHIR lookup/update and a structured exception record that can later be investigated by AI agents.
+Extend the existing InterSystems IRIS healthcare integration project into an intelligent, auditable interoperability platform. The first vertical slice was ADT A03 discharge processing with deterministic FHIR lookup/update and a structured exception record that can later be investigated by AI agents; that slice is now implemented, alongside A08. See "Current status" below for what is implemented versus still planned.
 
 ## Existing repository foundation
 
 - IRIS production: `HOSPITAL.NewProduction`
 - HL7 ingress: `ADT_TCP_Service` (MLLP, TCP 2575)
-- Routing: `MsgRouter` and `HOSPITAL.NewProduction.RoutingRule`
-- Existing ADT process: `HOSPITAL.NewProduction.AD01`
-- Existing FHIR Patient operation: `FHIRPatientOperation`
-- Existing FHIR Encounter create operation: `FHIREncounterOperation`
-- Existing Patient and Encounter request/response messages under `src/HOSPITAL/NewProduction`
+- Routing: `MsgRouter` and `HOSPITAL.NewProduction.RoutingRule` (routes by `docName`: ADT_A01 → AD01, ADT_A03 → AD03, ADT_A08 → AD08)
+- ADT processes: `HOSPITAL.NewProduction.AD01` (admission), `AD03` (discharge), `AD08` (patient demographic update)
+- FHIR Patient operation: `FHIRPatientOperation` (create via conditional-create; update via `UpdatePatient` for A08)
+- FHIR Encounter operation: `FHIREncounterOperation` (create via conditional-create; discharge-update via `DischargeEncounter` for A03)
+- Patient, Encounter and Discharge request/response messages under `src/HOSPITAL/NewProduction`
+- `MessageRegistry` (`%Persistent`): claims every inbound message by (sending application, sending facility, MSH-10) before any FHIR work is attempted, so a literal resend is rejected rather than re-applied. Used by AD01, AD03 and AD08.
+- `AlertLog` (`%Persistent`) + `AlertLogOperation` + `AlertRule`: every BPL fault handler raises an `<alert>`, which the production's `Ens.Alert` routing engine sends to `AlertLogOperation`, which persists it. This is the audit trail the future Exception Agent (Phase 4) will read from.
 
-The existing Encounter operation performs POST/conditional-create and must remain the creation path for admission workflows. ADT A03 must use a separate search-and-update path; it must not create a duplicate Encounter.
+The Encounter operation performs POST/conditional-create for admission and a separate search-verify-update path for discharge; it does not create a duplicate Encounter on discharge.
+
+## Current status (as of this branch)
+
+**Implemented and wired into the production:**
+- A01 admission → FHIR Patient create → FHIR Encounter create, with registry-based idempotency and fault handling.
+- A08 patient update → FHIR Patient search by MRN → verify exactly one match → merge supplied fields only → version-aware PUT, with registry-based idempotency and fault handling.
+- A03 discharge → FHIR Encounter search by visit number + patient MRN → verify Encounter.subject resolves to the correct Patient → verify Encounter is `in-progress` → PUT `status=finished` + `period.end`, with registry-based idempotency, its own discharge-time idempotency check, and fault handling.
+- All three failure paths persist a durable `AlertLog` row in addition to the `MessageRegistry` FAILED status.
+- Synthetic test messages and expected outcomes: `test-messages/README.md`.
+
+**Not yet implemented** (see Phases 2+ in the six-month roadmap):
+- Observation, DiagnosticReport, ServiceRequest FHIR resources.
+- A dedicated `IntegrationException` exception-classification layer (today, `AlertLog`/`MessageRegistry.ErrorDetails` serve this role in a simpler form).
+- Retry/recovery automation, timeout handling beyond what `EnsLib.HTTP.OutboundAdapter` defaults provide.
+- Python AI service, MCP server, human-approval workflow, React dashboard.
 
 ## Target A03 workflow
 
