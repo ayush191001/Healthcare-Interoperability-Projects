@@ -25,14 +25,16 @@ Read-only by construction: there is no POST/PUT/DELETE route defined at all.
 2. **Name**: `/ihip-api` (must start with `/`; this becomes part of the URL).
 3. **Namespace**: your HOSPITAL namespace (same one everything else runs in).
 4. **Dispatch class**: `HOSPITAL.NewProduction.ExceptionAPI`.
-5. **Enabled**: checked. For **Allowed Authentication Methods**, check **Unauthenticated** - this
-   is a local-only learning setup; a real deployment would use a real auth method instead and
-   should not expose this unauthenticated beyond localhost.
+5. **Enabled**: checked. For **Allowed Authentication Methods**, check **Password** (not
+   Unauthenticated - that also needs a separate system-wide security switch enabled before it
+   actually works, which isn't worth chasing down when real credentials are simpler and more
+   standard anyway).
 6. Save.
 
 Test it directly in a browser first, before touching Python at all:
 `http://localhost:52773/ihip-api/exceptions` (adjust the port if your install uses a different
-one) should return a JSON array (empty `[]` is fine if nothing's failed yet).
+one). Your browser should pop up a login prompt - log in with your IRIS username/password (e.g.
+`_SYSTEM`) - then show a JSON array (empty `[]` is fine if nothing's failed yet).
 
 ### 1. `exception_agent.py` - reads IRIS's own exception records
 
@@ -67,6 +69,7 @@ cp .env.example .env
 Then edit `.env`:
 - `IHIP_API_BASE_URL` - matches the Web Application you created for `ExceptionAPI.cls` above,
   e.g. `http://localhost:52773/ihip-api`.
+- `IHIP_API_USERNAME` / `IHIP_API_PASSWORD` - a real IRIS login (e.g. `_SYSTEM` + its password).
 - `FHIR_BASE_URL` - leave as-is unless you've changed where the rest of the project points.
 
 `.env` is already in the repo's `.gitignore` - never commit it.

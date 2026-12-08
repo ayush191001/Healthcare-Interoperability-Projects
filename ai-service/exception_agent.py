@@ -42,12 +42,20 @@ load_dotenv()
 def fetch_open_exceptions():
     """Call the IRIS-side ExceptionAPI REST endpoint and return the parsed JSON list. This is
     the exact same SELECT exception_agent.py would have run itself over a direct DB connection -
-    it's just reached over HTTP now instead."""
+    it's just reached over HTTP now instead.
+
+    Uses HTTP Basic Auth (a real IRIS username/password) rather than relying on IRIS's
+    "Unauthenticated" web-application setting, which also needs a separate system-wide security
+    switch enabled before it actually works - not something to go flip without being certain of
+    the exact menu wording for your IRIS version. A real username/password is the more standard,
+    more predictable choice anyway for a service account reading data."""
     base_url = os.environ.get("IHIP_API_BASE_URL", "http://localhost:52773/ihip-api")
+    username = os.environ.get("IHIP_API_USERNAME", "")
+    password = os.environ.get("IHIP_API_PASSWORD", "")
     url = f"{base_url.rstrip('/')}/exceptions"
 
     try:
-        response = httpx.get(url, timeout=15.0)
+        response = httpx.get(url, auth=(username, password), timeout=15.0)
     except httpx.RequestError as exc:
         print(f"Could not reach the IRIS REST API at {url}: {exc}")
         print(
@@ -61,9 +69,9 @@ def fetch_open_exceptions():
         print(f"IRIS REST API returned HTTP {response.status_code}: {response.text[:500]}")
         print(
             "If this is 404, double check the Web Application's path and dispatch class "
-            "(HOSPITAL.NewProduction.ExceptionAPI) in the Management Portal. If it's 401, the "
-            "Web Application needs 'Unauthenticated' enabled (see README) or this script needs "
-            "to send credentials."
+            "(HOSPITAL.NewProduction.ExceptionAPI) in the Management Portal. If it's 401/403, "
+            "check IHIP_API_USERNAME/IHIP_API_PASSWORD in .env and that the Web Application's "
+            "Allowed Authentication Methods includes 'Password'."
         )
         sys.exit(1)
 
