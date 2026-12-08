@@ -521,7 +521,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
                                 context.RegistryID,
                                 "",
                                 "ADT^A01",
-                                "UNKNOWN_ERROR",
+                                ##class(HOSPITAL.NewProduction.IntegrationException).ClassifyReasonFromText(tErrorText),
                                 tErrorText,
                                 ""
                             )

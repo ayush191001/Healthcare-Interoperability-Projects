@@ -726,7 +726,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
                         context.RegistryID,
                         context.MessageControlID,
                         "ORU^R01",
-                        "UNKNOWN_ERROR",
+                        ##class(HOSPITAL.NewProduction.IntegrationException).ClassifyReasonFromText(tErrorText),
                         tErrorText,
                         tCorrelation.%ToJSON()
                     )

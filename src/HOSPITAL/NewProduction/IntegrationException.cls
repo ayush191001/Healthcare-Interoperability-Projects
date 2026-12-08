@@ -93,6 +93,34 @@ ClassMethod ClassifyCategory(pReasonCode As %String) As %String
     Quit "SYSTEM_ERROR"
 }
 
+/// Best-effort reason-code classification by matching fragments of this production's own
+/// "Quit $$$ERROR(...)" text (from FHIREncounterOperation, FHIRPatientOperation, OR01, and so
+/// on). This is a pragmatic first step, not a substitute for a real reason-code channel passed
+/// explicitly from each operation through its Response message - threading that through the
+/// BPL <call>/<response> wiring is a separate, larger follow-up noted in
+/// docs/IHIP-ARCHITECTURE.md. Matching is first-fragment-wins; unmatched text (including a
+/// genuine ObjectScript runtime error with no recognizable fragment, like last round's
+/// <foreach> bug) correctly falls through to "UNKNOWN_ERROR" rather than being guessed at.
+ClassMethod ClassifyReasonFromText(pErrorText As %String) As %String
+{
+    If pErrorText ["No existing FHIR Encounter matches" Quit "ENCOUNTER_NOT_FOUND"
+    If pErrorText ["Multiple FHIR Encounters match" Quit "MULTIPLE_ENCOUNTERS_FOUND"
+    If pErrorText ["does not match the Patient resolved" Quit "PATIENT_ENCOUNTER_MISMATCH"
+    If pErrorText ["No FHIR Patient matches" Quit "PATIENT_NOT_FOUND"
+    If pErrorText ["Multiple FHIR Patients match" Quit "MULTIPLE_PATIENTS_FOUND"
+    If pErrorText ["Only an in-progress Encounter" Quit "VALIDATION_ERROR"
+    If pErrorText ["already finished with different discharge" Quit "VALIDATION_ERROR"
+    If pErrorText ["search failed: HTTP" Quit "FHIR_REMOTE_FAILURE"
+    If pErrorText ["POST failed: HTTP" Quit "FHIR_REMOTE_FAILURE"
+    If pErrorText ["PUT failed: HTTP" Quit "FHIR_REMOTE_FAILURE"
+    If pErrorText ["Could not resolve" Quit "FHIR_REMOTE_FAILURE"
+    If pErrorText ["is missing" Quit "PARSE_ERROR"
+    If pErrorText ["Invalid " Quit "PARSE_ERROR"
+    If pErrorText ["Expected ADT" Quit "PARSE_ERROR"
+    If pErrorText ["Expected ORU" Quit "PARSE_ERROR"
+    Quit "UNKNOWN_ERROR"
+}
+
 /// Raise (persist) one structured exception record. Deliberately tolerant: a problem writing
 /// this record must never mask or replace the original processing failure, so every BP's fault
 /// handler calls this for its side effect only and keeps using the original %Status (from
