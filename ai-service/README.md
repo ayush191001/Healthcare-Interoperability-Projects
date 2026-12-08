@@ -11,12 +11,32 @@ This README covers the two pieces built so far.
 
 ## What's here right now
 
+### 0. `src/HOSPITAL/NewProduction/ExceptionAPI.cls` - a small read-only REST endpoint on IRIS
+
+A new ObjectScript class (so it goes through your usual `ImportDir`/compile workflow, not this
+folder). Exposes one route, `GET /exceptions`, returning every open (`ReviewStatus='NEW'`)
+`IntegrationException` row as JSON. Added specifically so `exception_agent.py` doesn't need a
+compiled database driver (see its docstring for why that was a problem) - just plain HTTP+JSON.
+Read-only by construction: there is no POST/PUT/DELETE route defined at all.
+
+**One-time setup on the IRIS side**, after compiling it:
+1. Management Portal → System Administration → Security → Applications → Web Applications →
+   New Web Application.
+2. **Name**: `/ihip-api` (must start with `/`; this becomes part of the URL).
+3. **Namespace**: your HOSPITAL namespace (same one everything else runs in).
+4. **Dispatch class**: `HOSPITAL.NewProduction.ExceptionAPI`.
+5. **Enabled**: checked. For **Allowed Authentication Methods**, check **Unauthenticated** - this
+   is a local-only learning setup; a real deployment would use a real auth method instead and
+   should not expose this unauthenticated beyond localhost.
+6. Save.
+
+Test it directly in a browser first, before touching Python at all:
+`http://localhost:52773/ihip-api/exceptions` (adjust the port if your install uses a different
+one) should return a JSON array (empty `[]` is fine if nothing's failed yet).
+
 ### 1. `exception_agent.py` - reads IRIS's own exception records
 
-A plain script. Connects to IRIS using InterSystems' official Native API for Python (a DB-API
-driver - standard `cursor()` / `execute()` / `fetchall()`, just like any other SQL database from
-Python), reads every open (`ReviewStatus='NEW'`) row from `HOSPITAL_NewProduction.IntegrationException`
-(the table Phase 3 built), and prints it.
+A plain script that calls the REST endpoint above with `httpx` and prints what comes back.
 
 This does **no FHIR lookups and no AI yet** - it exists to prove, on its own, that Python can
 read what IRIS knows about failures. Confirm this works before anything else is built on it.
@@ -45,11 +65,8 @@ cp .env.example .env
 ```
 
 Then edit `.env`:
-- `IRIS_NAMESPACE` - open the Management Portal, look at the namespace selector in the
-  top-left corner while viewing the HOSPITAL.NewProduction production; copy that name exactly.
-- `IRIS_USERNAME` / `IRIS_PASSWORD` - credentials for a user that can `SELECT` from
-  `HOSPITAL_NewProduction.IntegrationException`. `_SYSTEM` is fine for this learning project.
-- `IRIS_PORT` - the IRIS **superserver** port, not the web server port. Usually `1972`.
+- `IHIP_API_BASE_URL` - matches the Web Application you created for `ExceptionAPI.cls` above,
+  e.g. `http://localhost:52773/ihip-api`.
 - `FHIR_BASE_URL` - leave as-is unless you've changed where the rest of the project points.
 
 `.env` is already in the repo's `.gitignore` - never commit it.
