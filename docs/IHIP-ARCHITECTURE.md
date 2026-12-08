@@ -33,9 +33,11 @@ The Encounter operation performs POST/conditional-create for admission and a sep
 - **(Phase 3) Reason-code classification**: `IntegrationException.ClassifyReasonFromText` matches known error-text fragments already produced by `FHIREncounterOperation`/`FHIRPatientOperation`/OR01's own `Quit $$$ERROR(...)` calls (e.g. "No existing FHIR Encounter matches" → `ENCOUNTER_NOT_FOUND`, "Multiple FHIR Patients match" → `MULTIPLE_PATIENTS_FOUND`) and derives `ReasonCode`/`Category` from that instead of a blanket `"UNKNOWN_ERROR"`. This is a pragmatic first step — text-matching is brittle if error messages are reworded later — not the final design. A genuine unexpected error with no matching fragment (like the `<foreach>` runtime bug from the previous phase) correctly falls through to `UNKNOWN_ERROR` rather than being misclassified.
 - Synthetic test messages and expected outcomes: `test-messages/README.md`.
 
+- **(Phase 4, started) `ai-service/`** — a separate Python process, outside IRIS, that only ever reads and proposes (see `ai-service/README.md`). Two pieces so far, not yet wired to each other: `exception_agent.py` reads `IntegrationException` rows from IRIS via the Native API for Python (DB-API); `fhir_mcp_server.py` is a real MCP server exposing four **read-only** FHIR search tools using the same identifier systems as the ObjectScript operations. No write tool exists in that file — the only component ever allowed to write to a clinical resource is the not-yet-built IRIS execution step, gated on human approval.
+
 **Not yet implemented** (see Phases 3+ in the six-month roadmap):
 - A real reason-code channel passed explicitly from each FHIR operation through its Response message and the BPL `<call>`/`<response>` wiring, replacing today's text-matching classification with something that doesn't depend on error-message wording staying stable.
-- Python AI service, MCP server, human-approval workflow, React dashboard.
+- Wiring the Exception Agent to the FHIR Agent for evidence-gathering; the AI recommendation step (LLM call, initially stubbed); a new `IntegrationRecommendation` IRIS class to store proposals; a human-approval step; the controlled, approval-gated IRIS execution step; the React dashboard.
 - Retrying the original A01/A03/A08 FHIR operations (they still send once; only the new Phase 2 operations use `FHIRRetryUtils`).
 - Python AI service, MCP server, human-approval workflow, React dashboard.
 

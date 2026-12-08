@@ -1,0 +1,10 @@
+# Never commit real IRIS credentials or FHIR server config - see ai-service/.env.example
+# and docs/IHIP-ARCHITECTURE.md's "Never place credentials, tokens or private keys in source
+# control" principle.
+ai-service/.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

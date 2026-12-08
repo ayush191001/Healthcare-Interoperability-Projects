@@ -1,0 +1,16 @@
+# Phase 4 - AI/agent layer. Runs as its own Python process, separate from IRIS.
+#
+# intersystems-irispython: InterSystems' official "Native API for Python" driver. Lets a plain
+#   Python process open a DB-API-style connection straight to IRIS over its superserver port
+#   (1972 by default) and run SQL - no REST endpoint needed on the IRIS side for read access.
+# mcp: the Model Context Protocol SDK - what fhir_mcp_server.py uses to expose the read-only
+#   FHIR tools in a way any MCP-speaking client (Claude Desktop, Claude Code, a custom script)
+#   can call.
+# httpx: HTTP client the FHIR Agent uses to call the public HAPI FHIR test server.
+# python-dotenv: loads ai-service/.env (IRIS host/port/credentials, FHIR base URL) so nothing
+#   sensitive is hardcoded or committed - see .env.example and the note in README.md.
+
+intersystems-irispython
+mcp
+httpx
+python-dotenv
