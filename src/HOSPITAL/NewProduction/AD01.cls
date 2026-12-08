@@ -422,6 +422,9 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
         </property>
     </context>
 <sequence xend='300' yend='450'>
+<scope>
+<sequence>
+
 <code name='ValidateAndBuildFHIRPatient'>
  <![CDATA[
      SET tSC = ##class(HOSPITAL.NewProduction.AD01).ValidateA01Message(request, .patientJSON, .sendingApplication, .sendingFacility, .messageControlID, .messageType)
@@ -443,8 +446,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 
 <if condition='context.IsDuplicate=0'>
     <true>
-        <scope>
-            <sequence>
+        <sequence>
 <trace value='"FHIR Patient JSON generated; length="_$LENGTH(context.FHIRPatientJSON)'/>
 
 <call name="PostFHIRPatient" target="FHIRPatientOperation" async="0">
@@ -501,44 +503,51 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
                     ]]>
                 </code>
                 <trace value='"A01 message registry marked COMPLETED; ID="_context.RegistryID'/>
-            </sequence>
-            <faulthandlers>
-                <catchall>
-                    <code name="MarkA01Failed">
-                        <![CDATA[
-                            SET tError = ..%Context.%LastError
-                            SET tErrorText = $System.Status.GetOneStatusText(tError)
-                            SET tSC = ##class(HOSPITAL.NewProduction.MessageRegistry).FailMessage(context.RegistryID,tErrorText)
-
-                            // Phase 3: additive structured exception record (does not replace
-                            // the FailMessage/alert above, which still run exactly as before).
-                            // AD01's context carries no separate MessageControlID/patient
-                            // identifier property (unlike AD03/AD08/OR01) - RegistryID alone is
-                            // enough to join back to MessageRegistry for those details, so
-                            // MessageControlID and CorrelationContext are passed empty here.
-                            SET tSC2 = ##class(HOSPITAL.NewProduction.IntegrationException).RaiseException(
-                                "HOSPITAL.NewProduction.AD01",
-                                context.RegistryID,
-                                "",
-                                "ADT^A01",
-                                ##class(HOSPITAL.NewProduction.IntegrationException).ClassifyReasonFromText(tErrorText),
-                                tErrorText,
-                                ""
-                            )
-
-                            SET status = tError
-                        ]]>
-                    </code>
-                    <trace value='"A01 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
-                    <alert value='"A01 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
-                </catchall>
-            </faulthandlers>
-        </scope>
+        </sequence>
     </true>
     <false>
         <trace value='"Duplicate A01 ignored; registry ID="_context.RegistryID_" existing status="_context.DuplicateStatus'/>
     </false>
 </if>
+
+</sequence>
+<faulthandlers>
+    <catchall>
+        <code name="MarkA01Failed">
+            <![CDATA[
+                SET tError = ..%Context.%LastError
+                SET tErrorText = $System.Status.GetOneStatusText(tError)
+                SET tSC = ##class(HOSPITAL.NewProduction.MessageRegistry).FailMessage(context.RegistryID,tErrorText)
+
+                // Phase 3: additive structured exception record (does not replace
+                // the FailMessage/alert above, which still run exactly as before).
+                // AD01's context carries no separate MessageControlID/patient
+                // identifier property (unlike AD03/AD08/OR01) - RegistryID alone is
+                // enough to join back to MessageRegistry for those details, so
+                // MessageControlID and CorrelationContext are passed empty here.
+                // Bugfix: this fault handler now wraps the ENTIRE process body,
+                // including the initial parse/validate step, so context.RegistryID may
+                // still be "" here if the failure happened before ClaimMessage ran.
+                // FailMessage("") is a safe no-op; RaiseException still records the
+                // exception either way, which is the whole point of this fix.
+                SET tSC2 = ##class(HOSPITAL.NewProduction.IntegrationException).RaiseException(
+                    "HOSPITAL.NewProduction.AD01",
+                    context.RegistryID,
+                    "",
+                    "ADT^A01",
+                    ##class(HOSPITAL.NewProduction.IntegrationException).ClassifyReasonFromText(tErrorText),
+                    tErrorText,
+                    ""
+                )
+
+                SET status = tError
+            ]]>
+        </code>
+        <trace value='"A01 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
+        <alert value='"A01 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
+    </catchall>
+</faulthandlers>
+</scope>
 </sequence>
 </process>
 }

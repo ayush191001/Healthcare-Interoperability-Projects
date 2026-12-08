@@ -145,6 +145,8 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
     </context>
 
     <sequence xend='300' yend='300'>
+    <scope>
+    <sequence>
 
         <code name="ParseAndValidateA03">
             <![CDATA[
@@ -187,7 +189,6 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 
         <if condition='context.IsDuplicate=0'>
         <true>
-        <scope>
         <sequence>
 
         <trace value='"ADT A03 validated; ControlID="_context.MessageControlID'/>
@@ -227,44 +228,48 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
         <trace value='"A03 message registry marked COMPLETED; ID="_context.RegistryID'/>
 
         </sequence>
-        <faulthandlers>
-        <catchall>
-            <code name="MarkA03Failed">
-                <![CDATA[
-                    SET tError = ..%Context.%LastError
-                    SET tErrorText = $System.Status.GetOneStatusText(tError)
-                    SET tSC = ##class(HOSPITAL.NewProduction.MessageRegistry).FailMessage(context.RegistryID,tErrorText)
-
-                    // Phase 3: additive structured exception record (does not replace the
-                    // FailMessage/alert above, which still run exactly as before).
-                    SET tCorrelation = ##class(%DynamicObject).%New()
-                    SET tCorrelation.patientIdentifier = context.PatientIdentifier
-                    SET tCorrelation.visitNumber = context.VisitNumber
-                    SET tCorrelation.dischargeDateTime = context.DischargeDateTime
-                    SET tSC2 = ##class(HOSPITAL.NewProduction.IntegrationException).RaiseException(
-                        "HOSPITAL.NewProduction.AD03",
-                        context.RegistryID,
-                        context.MessageControlID,
-                        "ADT^A03",
-                        ##class(HOSPITAL.NewProduction.IntegrationException).ClassifyReasonFromText(tErrorText),
-                        tErrorText,
-                        tCorrelation.%ToJSON()
-                    )
-
-                    SET status = tError
-                ]]>
-            </code>
-            <trace value='"A03 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
-            <alert value='"A03 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
-        </catchall>
-        </faulthandlers>
-        </scope>
         </true>
         <false>
             <trace value='"Duplicate A03 ignored; registry ID="_context.RegistryID_" existing status="_context.DuplicateStatus'/>
         </false>
         </if>
 
+    </sequence>
+    <faulthandlers>
+    <catchall>
+        <code name="MarkA03Failed">
+            <![CDATA[
+                SET tError = ..%Context.%LastError
+                SET tErrorText = $System.Status.GetOneStatusText(tError)
+                SET tSC = ##class(HOSPITAL.NewProduction.MessageRegistry).FailMessage(context.RegistryID,tErrorText)
+
+                // Phase 3: additive structured exception record (does not replace the
+                // FailMessage/alert above, which still run exactly as before).
+                // Bugfix: this fault handler now wraps the ENTIRE process body, including
+                // the initial parse/validate step, so these context properties may still
+                // be unset if the failure happened before ParseAndValidateA03 finished.
+                SET tCorrelation = ##class(%DynamicObject).%New()
+                SET tCorrelation.patientIdentifier = context.PatientIdentifier
+                SET tCorrelation.visitNumber = context.VisitNumber
+                SET tCorrelation.dischargeDateTime = context.DischargeDateTime
+                SET tSC2 = ##class(HOSPITAL.NewProduction.IntegrationException).RaiseException(
+                    "HOSPITAL.NewProduction.AD03",
+                    context.RegistryID,
+                    context.MessageControlID,
+                    "ADT^A03",
+                    ##class(HOSPITAL.NewProduction.IntegrationException).ClassifyReasonFromText(tErrorText),
+                    tErrorText,
+                    tCorrelation.%ToJSON()
+                )
+
+                SET status = tError
+            ]]>
+        </code>
+        <trace value='"A03 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
+        <alert value='"A03 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
+    </catchall>
+    </faulthandlers>
+    </scope>
     </sequence>
 
 </process>

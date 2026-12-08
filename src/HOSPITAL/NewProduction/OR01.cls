@@ -511,6 +511,8 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
     </context>
 
     <sequence xend='300' yend='300'>
+    <scope>
+    <sequence>
 
         <code name="ParseAndValidateORU01">
             <![CDATA[
@@ -569,7 +571,6 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 
         <if condition='context.IsDuplicate=0'>
         <true>
-        <scope>
         <sequence>
 
         <trace value='"ORU R01 validated; ControlID="_context.MessageControlID_" FillerOrderNumber="_context.FillerOrderNumber'/>
@@ -707,44 +708,49 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
         <trace value='"ORU R01 message registry marked COMPLETED; ID="_context.RegistryID'/>
 
         </sequence>
-        <faulthandlers>
-        <catchall>
-            <code name="MarkORU01Failed">
-                <![CDATA[
-                    SET tError = ..%Context.%LastError
-                    SET tErrorText = $System.Status.GetOneStatusText(tError)
-                    SET tSC = ##class(HOSPITAL.NewProduction.MessageRegistry).FailMessage(context.RegistryID,tErrorText)
-
-                    // Phase 3: additive structured exception record (does not replace the
-                    // FailMessage/alert above, which still run exactly as before).
-                    SET tCorrelation = ##class(%DynamicObject).%New()
-                    SET tCorrelation.patientIdentifier = context.PatientIdentifier
-                    SET tCorrelation.visitNumber = context.VisitNumber
-                    SET tCorrelation.fillerOrderNumber = context.FillerOrderNumber
-                    SET tSC2 = ##class(HOSPITAL.NewProduction.IntegrationException).RaiseException(
-                        "HOSPITAL.NewProduction.OR01",
-                        context.RegistryID,
-                        context.MessageControlID,
-                        "ORU^R01",
-                        ##class(HOSPITAL.NewProduction.IntegrationException).ClassifyReasonFromText(tErrorText),
-                        tErrorText,
-                        tCorrelation.%ToJSON()
-                    )
-
-                    SET status = tError
-                ]]>
-            </code>
-            <trace value='"ORU R01 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
-            <alert value='"ORU R01 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
-        </catchall>
-        </faulthandlers>
-        </scope>
         </true>
         <false>
             <trace value='"Duplicate ORU R01 ignored; registry ID="_context.RegistryID_" existing status="_context.DuplicateStatus'/>
         </false>
         </if>
 
+    </sequence>
+    <faulthandlers>
+    <catchall>
+        <code name="MarkORU01Failed">
+            <![CDATA[
+                SET tError = ..%Context.%LastError
+                SET tErrorText = $System.Status.GetOneStatusText(tError)
+                SET tSC = ##class(HOSPITAL.NewProduction.MessageRegistry).FailMessage(context.RegistryID,tErrorText)
+
+                // Phase 3: additive structured exception record (does not replace the
+                // FailMessage/alert above, which still run exactly as before).
+                // Bugfix: this fault handler now wraps the ENTIRE process body, including
+                // the initial parse/validate step, so these context properties may still
+                // be unset if the failure happened before ParseAndValidateORU01 finished
+                // (this is exactly the case that was previously silent: e.g. missing OBX-5).
+                SET tCorrelation = ##class(%DynamicObject).%New()
+                SET tCorrelation.patientIdentifier = context.PatientIdentifier
+                SET tCorrelation.visitNumber = context.VisitNumber
+                SET tCorrelation.fillerOrderNumber = context.FillerOrderNumber
+                SET tSC2 = ##class(HOSPITAL.NewProduction.IntegrationException).RaiseException(
+                    "HOSPITAL.NewProduction.OR01",
+                    context.RegistryID,
+                    context.MessageControlID,
+                    "ORU^R01",
+                    ##class(HOSPITAL.NewProduction.IntegrationException).ClassifyReasonFromText(tErrorText),
+                    tErrorText,
+                    tCorrelation.%ToJSON()
+                )
+
+                SET status = tError
+            ]]>
+        </code>
+        <trace value='"ORU R01 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
+        <alert value='"ORU R01 processing failed; registry ID="_context.RegistryID_" error="_$System.Status.GetOneStatusText(..%Context.%LastError)'/>
+    </catchall>
+    </faulthandlers>
+    </scope>
     </sequence>
 
 </process>
