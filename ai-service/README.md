@@ -84,12 +84,27 @@ If you see "No open exceptions found", trigger one first - resend
 `test-messages/ORU_R01_missing_value.hl7` or any other scenario designed to fail, then re-run.
 
 **FHIR Agent (MCP server):** it speaks MCP over stdio, so it isn't something you "curl" directly.
-Easiest way to try it without building a client first:
-```bash
-npx @modelcontextprotocol/inspector python fhir_mcp_server.py
-```
-This opens a browser UI where you can call each tool by hand (e.g. `search_patient_by_mrn` with
-an MRN you know exists in HAPI from earlier testing) and see the raw result.
+Two ways to try it:
+
+1. **`test_fhir_mcp.py`** (recommended - no extra tooling needed, same Python you already have
+   working): a small script that launches `fhir_mcp_server.py` itself as a subprocess, does the
+   MCP handshake, lists its tools, then calls each search tool with values taken straight from
+   `test-messages/ADT_A01_valid.hl7` / `ORU_R01_valid_labresult.hl7` (MRN100234,
+   V20261205001, FIL5001) - so if you've sent those through the pipeline before, you should see
+   real, non-empty FHIR Bundles come back.
+   ```bash
+   python test_fhir_mcp.py
+   ```
+2. `npx @modelcontextprotocol/inspector python fhir_mcp_server.py` - opens a browser UI where you
+   can call each tool by hand. Needs Node.js/npx installed, which this project otherwise doesn't
+   depend on, so it's the fallback, not the first thing to reach for.
+
+**Important:** `requirements.txt` pins `mcp<2`. `pip install mcp` on its own installs the 2.x
+line by default (as of late 2026), which renamed `FastMCP` to `MCPServer` (new import path) and
+several client-side attribute names (`isError` -> `is_error`, etc). Both `fhir_mcp_server.py`
+and `test_fhir_mcp.py` are written against the 1.x API - if you ever `pip install mcp` without
+`-r requirements.txt`, you'll pull the incompatible 2.x line and both will fail with an
+`ModuleNotFoundError` pointing at this exact issue.
 
 ## What's deliberately not built yet
 

@@ -2,13 +2,20 @@
 #
 # mcp: the Model Context Protocol SDK - what fhir_mcp_server.py uses to expose the read-only
 #   FHIR tools in a way any MCP-speaking client (Claude Desktop, Claude Code, a custom script)
-#   can call.
+#   can call. Pinned to "<2" on purpose: `pip install mcp` installs the 2.x line by default as
+#   of late 2026, and 2.x renamed the high-level server class (FastMCP -> MCPServer, moved to
+#   mcp.server.mcpserver) and several client-side attribute names (isError -> is_error, etc).
+#   fhir_mcp_server.py and test_fhir_mcp.py are both written against the 1.x API, which is still
+#   fully supported and what most existing MCP examples/tutorials use. mcp is pure Python (no
+#   compiled parts), so this pin isn't affected by the Python-version-wheel-lag problem that bit
+#   the earlier intersystems-irispython attempt - any recent Python gets a working wheel either
+#   way. Migrating to the 2.x API is a reasonable future cleanup, just not needed right now.
 # httpx: HTTP client used by both exception_agent.py (calls the IRIS-side ExceptionAPI REST
 #   endpoint) and fhir_mcp_server.py (calls the public HAPI FHIR test server). Pure Python, no
 #   compiled parts - deliberately chosen over a compiled DB driver (see exception_agent.py's
 #   module docstring for why) so this works on any Python version, including a brand-new one.
 # python-dotenv: loads ai-service/.env (API base URL, FHIR base URL) so nothing is hardcoded.
 
-mcp
+mcp<2
 httpx
 python-dotenv
