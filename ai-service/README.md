@@ -106,22 +106,45 @@ and `test_fhir_mcp.py` are written against the 1.x API - if you ever `pip instal
 `-r requirements.txt`, you'll pull the incompatible 2.x line and both will fail with an
 `ModuleNotFoundError` pointing at this exact issue.
 
+### 3. `evidence_gatherer.py` - wires the Exception Agent to the FHIR Agent
+
+The first piece that connects the two read-only agents above. For every open exception, it
+parses `correlationContext` (JSON built by each BP's catchall - see `IntegrationException.cls`)
+and calls whichever FHIR Agent search tools make sense for whatever identifiers are actually
+present: patient MRN -> `search_patient_by_mrn`, visit number + MRN -> `search_encounter_by_visit`,
+filler order number -> `search_service_request_by_order`. It deliberately does *not* call a tool
+when the correlation data it needs is missing - an AD01 exception carries no correlation at all,
+so it gets an empty evidence set rather than a batch of pointless empty searches.
+
+Still does no AI/LLM reasoning - it only assembles and prints an "evidence package" (the
+exception + what FHIR currently shows) so a human can check the assembly logic is sound before
+anything is layered on top. Still entirely read-only: every call, on both the IRIS and FHIR
+sides, is a GET.
+
+One safety-relevant detail: a FHIR search result is classified three ways, not two - `FOUND`,
+`NOT_FOUND`, or `ERROR` (the search itself failed - network issue, FHIR server down, etc).
+`ERROR` is never collapsed into `NOT_FOUND`, because an AI recommendation step must never
+conclude "this patient doesn't exist" when the real situation was "the FHIR server didn't
+answer."
+
+```bash
+python evidence_gatherer.py
+```
+Opens one FHIR Agent subprocess and reuses the same MCP session across every exception (not one
+subprocess per exception - the handshake has real overhead).
+
 ## What's deliberately not built yet
 
-These two pieces are not wired to each other yet, and there's no AI in the loop yet. The next
-steps, in order:
-1. Wire the Exception Agent to call the FHIR Agent's tools, using each exception's
-   `CorrelationContext` (patient MRN, visit number, etc.) to gather the actual current FHIR
-   state related to a failure - "evidence gathering."
-2. Add the AI recommendation step: send the exception + gathered evidence to an LLM, get back a
+The next steps, in order:
+1. Add the AI recommendation step: send the exception + gathered evidence to an LLM, get back a
    proposed fix with a confidence score and the evidence it cites. Built first with the LLM call
    stubbed/mocked (no API key required yet), so the rest of the pipeline is provable before any
    real model call is wired in.
-3. A new `IntegrationRecommendation` IRIS class (same safe, additive pattern as
+2. A new `IntegrationRecommendation` IRIS class (same safe, additive pattern as
    `IntegrationException` - a new persistent class, no BPL changes) to store proposals so the
    audit trail stays in one system of record.
-4. A human-approval step (starts as a simple CLI, becomes the React dashboard later).
-5. The controlled IRIS execution step - the only piece allowed to write, and only after
+3. A human-approval step (starts as a simple CLI, becomes the React dashboard later).
+4. The controlled IRIS execution step - the only piece allowed to write, and only after
    approval, and only after re-validating the resource hasn't changed since the proposal was
    made. This is the most safety-critical piece of the whole platform and deserves its own
    careful design pass once everything upstream of it is proven.
