@@ -17,10 +17,15 @@ LLM integration. Getting two unknowns right at once (the schema AND the prompt/m
 is strictly harder than getting one right at a time.
 
 Non-negotiable safety property, unchanged from the architecture doc: this step NEVER writes to
-IRIS or to FHIR. It only proposes. `requires_human_approval` is hardcoded to True on every single
-recommendation this produces - there is no path in this file, stubbed or real, that sets it to
-False. The not-yet-built human-approval CLI and the controlled IRIS execution step are the only
-components ever allowed to act on a recommendation, and only after a person says yes.
+FHIR or to any clinical resource. It only proposes. `requires_human_approval` is hardcoded to
+True on every single recommendation this produces - there is no path in this file, stubbed or
+real, that sets it to False. The not-yet-built human-approval CLI and the controlled IRIS
+execution step are the only components ever allowed to act on a recommendation, and only after a
+person says yes. This script DOES write to IRIS in one narrow sense - it persists each
+recommendation as its own row via ExceptionAPI.cls's new POST /recommendations route - but that
+route only ever inserts into IntegrationRecommendation (Phase 4's new, purely-additive proposal
+table), never into anything FHIR or the BPL productions depend on. Persisting a proposal is not
+the same thing as acting on one.
 
 Run it with:
     cd ai-service
@@ -28,9 +33,15 @@ Run it with:
 """
 
 import asyncio
+import os
+
+import httpx
+from dotenv import load_dotenv
 
 from evidence_gatherer import gather_all_evidence
 from exception_agent import fetch_open_exceptions
+
+load_dotenv()
 
 
 def call_llm_stub(exception_row: dict, correlation: dict, evidence: dict) -> dict:
@@ -132,7 +143,53 @@ def generate_recommendation(package: dict) -> dict:
     return recommendation
 
 
-def _print_recommendation(package: dict, recommendation: dict) -> None:
+def persist_recommendation(package: dict, recommendation: dict) -> tuple[bool, str]:
+    """POST one recommendation to IRIS's ExceptionAPI.cls (new /recommendations route), so it
+    exists as a durable, queryable IntegrationRecommendation row instead of only ever being
+    stdout. Returns (success, message) rather than raising - a failed POST here shouldn't crash
+    the whole run or hide the recommendation from the person watching the terminal; it's printed
+    either way (see _print_recommendation), and this just adds whether persistence also worked.
+
+    Uses the exact same base URL/credentials as exception_agent.py's fetch_open_exceptions -
+    same Web Application, same HTTP Basic Auth account."""
+    import json
+
+    base_url = os.environ.get("IHIP_API_BASE_URL", "http://localhost:52773/ihip-api")
+    username = os.environ.get("IHIP_API_USERNAME", "")
+    password = os.environ.get("IHIP_API_PASSWORD", "")
+    url = f"{base_url.rstrip('/')}/recommendations"
+
+    row = package["exception"]
+    payload = {
+        "exceptionId": row["id"],
+        "sourceConfigName": row["sourceConfigName"],
+        "proposedAction": recommendation["proposed_action"],
+        "confidence": recommendation["confidence"],
+        "evidenceCited": json.dumps(recommendation["evidence_cited"]),
+        "reasoning": recommendation["reasoning"],
+        "generatedBy": "rule_based_stub_v1",
+    }
+
+    try:
+        response = httpx.post(url, json=payload, auth=(username, password), timeout=15.0)
+    except httpx.RequestError as exc:
+        return False, f"could not reach {url}: {exc}"
+
+    if response.status_code != 200:
+        return False, f"HTTP {response.status_code}: {response.text[:300]}"
+
+    try:
+        body = response.json()
+    except ValueError:
+        return False, f"response wasn't valid JSON: {response.text[:300]}"
+
+    if not body.get("success"):
+        return False, body.get("error", "IRIS reported failure with no error message")
+
+    return True, "saved"
+
+
+def _print_recommendation(package: dict, recommendation: dict, persist_result: tuple[bool, str] | None) -> None:
     row = package["exception"]
     print(f"=== Recommendation for IntegrationException #{row['id']} ({row['sourceConfigName']}) ===")
     print(f"  Proposed action:  {recommendation['proposed_action']}")
@@ -141,6 +198,9 @@ def _print_recommendation(package: dict, recommendation: dict) -> None:
     print(f"  Reasoning:        {recommendation['reasoning']}")
     print(f"  Requires human approval: {recommendation['requires_human_approval']}")
     print("  (STUBBED - no LLM was called; see recommendation_agent.py's call_llm_stub)")
+    if persist_result is not None:
+        success, message = persist_result
+        print(f"  Persisted to IntegrationRecommendation: {'yes' if success else 'NO - ' + message}")
     print()
 
 
@@ -156,7 +216,8 @@ def main():
     packages = asyncio.run(gather_all_evidence(exceptions))
     for package in packages:
         recommendation = generate_recommendation(package)
-        _print_recommendation(package, recommendation)
+        persist_result = persist_recommendation(package, recommendation)
+        _print_recommendation(package, recommendation, persist_result)
 
 
 if __name__ == "__main__":

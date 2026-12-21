@@ -11,13 +11,17 @@ This README covers the two pieces built so far.
 
 ## What's here right now
 
-### 0. `src/HOSPITAL/NewProduction/ExceptionAPI.cls` - a small read-only REST endpoint on IRIS
+### 0. `src/HOSPITAL/NewProduction/ExceptionAPI.cls` - the REST endpoint on IRIS
 
 A new ObjectScript class (so it goes through your usual `ImportDir`/compile workflow, not this
-folder). Exposes one route, `GET /exceptions`, returning every open (`ReviewStatus='NEW'`)
-`IntegrationException` row as JSON. Added specifically so `exception_agent.py` doesn't need a
-compiled database driver (see its docstring for why that was a problem) - just plain HTTP+JSON.
-Read-only by construction: there is no POST/PUT/DELETE route defined at all.
+folder). Originally read-only (`GET /exceptions`, returning every open `IntegrationException`
+row as JSON) - added so `exception_agent.py` doesn't need a compiled database driver (see its
+docstring for why that was a problem), just plain HTTP+JSON. Now also exposes `GET
+/recommendations` and `POST /recommendations` for `recommendation_agent.py` (see piece 5 below) -
+that POST route is the one deliberate write in this whole Python-facing API, and it only ever
+inserts into the new `IntegrationRecommendation` table (a proposal record), never into FHIR or
+anything the BPL productions depend on. See the class's own top-level comment for the full
+reasoning.
 
 **One-time setup on the IRIS side**, after compiling it:
 1. Management Portal → System Administration → Security → Applications → Web Applications →
@@ -147,26 +151,50 @@ before adding the complexity of a live model call on top. Swapping in a real
 `call_llm_stub()` only - nothing else in the file, or anything downstream of it, needs to change.
 
 **Non-negotiable safety property**: `requires_human_approval` is hardcoded `True` on every
-recommendation this produces, stubbed or (eventually) real. Nothing in this file writes to IRIS
-or FHIR - it only proposes. No confidence score, however high, ever skips the human-approval
-step (not yet built - see below).
+recommendation this produces, stubbed or (eventually) real. Nothing in this file writes to FHIR
+or any clinical resource - it only proposes. No confidence score, however high, ever skips the
+human-approval step (not yet built - see below).
+
+Deliberately kept out of your `.env` until you choose to use it: if you ever add
+`ANTHROPIC_API_KEY`, this project will **not** start spending it on its own - `call_llm_stub()`
+stays a stub until you explicitly ask for the real version to be wired in.
 
 ```bash
 python recommendation_agent.py
 ```
 Runs the whole pipeline so far end to end: fetch open exceptions -> gather FHIR evidence for
-each -> generate a (stubbed) recommendation for each -> print all of it.
+each -> generate a (stubbed) recommendation for each -> persist it to IRIS -> print all of it.
+
+### 5. `IntegrationRecommendation` - where recommendations are persisted
+
+`src/HOSPITAL/NewProduction/IntegrationRecommendation.cls` is a new persistent class, the same
+safe additive pattern as `IntegrationException` (Phase 3) - a new table, no BPL changes. One row
+per recommendation: `ExceptionID` (links back to the `IntegrationException` it was generated
+for), `ProposedAction`, `Confidence`, `EvidenceCited`, `Reasoning`, `GeneratedBy` (which
+model/stub produced it), `RequiresHumanApproval` (always `1`), and an `ApprovalStatus` lifecycle
+(`PENDING`/`APPROVED`/`REJECTED`) that the not-yet-built human-approval step will be the only
+thing allowed to change.
+
+`ExceptionAPI.cls` gained two routes for this: `GET /recommendations` (optionally
+`?status=PENDING`) and `POST /recommendations`, which `recommendation_agent.py` now calls
+automatically via `persist_recommendation()` after generating each recommendation. A failed POST
+(IRIS unreachable, wrong credentials, etc.) is reported inline (`Persisted to
+IntegrationRecommendation: NO - ...`) but doesn't stop the run - you still see every
+recommendation printed either way.
+
+**One-time setup**: recompile `IntegrationRecommendation.cls` and `ExceptionAPI.cls` in your
+HOSPITAL namespace (same `ImportDir` workflow as everything else). No change needed to the Web
+Application you already created - the new routes are on the same dispatch class.
 
 ## What's deliberately not built yet
 
 The next steps, in order:
-1. A new `IntegrationRecommendation` IRIS class (same safe, additive pattern as
-   `IntegrationException` - a new persistent class, no BPL changes) to store proposals so the
-   audit trail stays in one system of record, instead of recommendations only existing as
-   stdout from a Python script.
-2. A human-approval step (starts as a simple CLI, becomes the React dashboard later).
-3. The controlled IRIS execution step - the only piece allowed to write, and only after
+1. A human-approval step (starts as a simple CLI - list `PENDING` recommendations via `GET
+   /recommendations?status=PENDING`, let a person mark one `APPROVED`/`REJECTED` with a note -
+   becomes the React dashboard later).
+2. The controlled IRIS execution step - the only piece allowed to write, and only after
    approval, and only after re-validating the resource hasn't changed since the proposal was
    made. This is the most safety-critical piece of the whole platform and deserves its own
    careful design pass once everything upstream of it is proven.
-4. Replacing `call_llm_stub()` with a real Anthropic API call, once a key is available.
+3. Replacing `call_llm_stub()` with a real Anthropic API call - staying stubbed for now by
+   choice, not because it's blocked on a missing key.
