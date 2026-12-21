@@ -133,18 +133,40 @@ python evidence_gatherer.py
 Opens one FHIR Agent subprocess and reuses the same MCP session across every exception (not one
 subprocess per exception - the handshake has real overhead).
 
+### 4. `recommendation_agent.py` - the AI recommendation step (LLM call stubbed)
+
+Takes an evidence package from `evidence_gatherer.py` and produces a structured recommendation:
+`proposed_action`, `confidence` (0-1), `evidence_cited`, `reasoning`, and
+`requires_human_approval` (always `True` - see below). No Anthropic API key is configured yet, so
+`call_llm_stub()` is a deliberate stand-in: a small rule-based function matching on `reasonCode`
+and the evidence's FOUND/NOT_FOUND/ERROR statuses, built to mimic what a real LLM call would
+conclude from the same inputs. It's intentionally not clever - the point right now is proving the
+*shape* of a recommendation (and that it actually cites real evidence) against real exceptions,
+before adding the complexity of a live model call on top. Swapping in a real
+`anthropic.Anthropic().messages.create(...)` call later means rewriting the inside of
+`call_llm_stub()` only - nothing else in the file, or anything downstream of it, needs to change.
+
+**Non-negotiable safety property**: `requires_human_approval` is hardcoded `True` on every
+recommendation this produces, stubbed or (eventually) real. Nothing in this file writes to IRIS
+or FHIR - it only proposes. No confidence score, however high, ever skips the human-approval
+step (not yet built - see below).
+
+```bash
+python recommendation_agent.py
+```
+Runs the whole pipeline so far end to end: fetch open exceptions -> gather FHIR evidence for
+each -> generate a (stubbed) recommendation for each -> print all of it.
+
 ## What's deliberately not built yet
 
 The next steps, in order:
-1. Add the AI recommendation step: send the exception + gathered evidence to an LLM, get back a
-   proposed fix with a confidence score and the evidence it cites. Built first with the LLM call
-   stubbed/mocked (no API key required yet), so the rest of the pipeline is provable before any
-   real model call is wired in.
-2. A new `IntegrationRecommendation` IRIS class (same safe, additive pattern as
+1. A new `IntegrationRecommendation` IRIS class (same safe, additive pattern as
    `IntegrationException` - a new persistent class, no BPL changes) to store proposals so the
-   audit trail stays in one system of record.
-3. A human-approval step (starts as a simple CLI, becomes the React dashboard later).
-4. The controlled IRIS execution step - the only piece allowed to write, and only after
+   audit trail stays in one system of record, instead of recommendations only existing as
+   stdout from a Python script.
+2. A human-approval step (starts as a simple CLI, becomes the React dashboard later).
+3. The controlled IRIS execution step - the only piece allowed to write, and only after
    approval, and only after re-validating the resource hasn't changed since the proposal was
    made. This is the most safety-critical piece of the whole platform and deserves its own
    careful design pass once everything upstream of it is proven.
+4. Replacing `call_llm_stub()` with a real Anthropic API call, once a key is available.
