@@ -105,4 +105,38 @@ ClassMethod RecordRecommendation(pExceptionID As %Integer, pSourceConfigName As 
     Quit tRec.%Save()
 }
 
+/// Records a human's decision on an existing recommendation. Called from ExceptionAPI.cls's
+/// PUT /recommendations/:id handler, which is itself called by ai-service/approval_cli.py - the
+/// first (and, until the React dashboard exists, only) place a human actually decides anything
+/// about a recommendation.
+///
+/// Two deliberate guards, both load-bearing:
+/// 1. pApprovalStatus must be exactly "APPROVED" or "REJECTED" - anything else is rejected
+///    outright, so a typo in the CLI or a future caller can never silently leave a row in some
+///    third, unrecognized state.
+/// 2. A recommendation that isn't currently PENDING refuses the update instead of silently
+///    overwriting an earlier decision. Two people (or one person running the CLI twice) must
+///    never be able to clobber each other's review - the first decision made on a row is the
+///    one that stands, and anyone trying to change it needs to notice and go fix that directly
+///    (not yet built - today this just fails loudly, which is the safe default).
+ClassMethod RecordDecision(pID As %Integer, pApprovalStatus As %String, pApprovedBy As %String, pApprovalNotes As %String) As %Status
+{
+    Set tRec = ..%OpenId(pID,,.tSC)
+    If $$$ISERR(tSC) Quit tSC
+
+    If (pApprovalStatus '= "APPROVED") && (pApprovalStatus '= "REJECTED") {
+        Quit $$$ERROR($$$GeneralError, "approvalStatus must be APPROVED or REJECTED, got: '"_pApprovalStatus_"'")
+    }
+
+    If tRec.ApprovalStatus '= "PENDING" {
+        Quit $$$ERROR($$$GeneralError, "Recommendation #"_pID_" was already decided (current status: "_tRec.ApprovalStatus_") - refusing to overwrite an existing decision.")
+    }
+
+    Set tRec.ApprovalStatus = pApprovalStatus
+    Set tRec.ApprovedBy = pApprovedBy
+    Set tRec.ApprovalNotes = pApprovalNotes
+    Set tRec.DecidedAt = $REPLACE($ZDATETIME($HOROLOG,3,1)," ","T")
+    Quit tRec.%Save()
+}
+
 }

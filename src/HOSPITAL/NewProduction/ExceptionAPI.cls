@@ -39,6 +39,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/exceptions" Method="GET" Call="GetOpenExceptions"/>
 <Route Url="/recommendations" Method="GET" Call="GetRecommendations"/>
 <Route Url="/recommendations" Method="POST" Call="CreateRecommendation"/>
+<Route Url="/recommendations/:id" Method="PUT" Call="DecideRecommendation"/>
 </Routes>
 }
 
@@ -156,6 +157,42 @@ ClassMethod CreateRecommendation() As %Status
             tBody.evidenceCited,
             tBody.reasoning,
             tBody.generatedBy
+        )
+
+        Set tResult.success = $$$ISOK(tSC)
+        If $$$ISERR(tSC) {
+            Set tResult.error = $System.Status.GetOneStatusText(tSC)
+        }
+    } Catch ex {
+        Set tResult.success = 0
+        Set tResult.error = ex.DisplayString()
+    }
+
+    Write tResult.%ToJSON()
+    Quit $$$OK
+}
+
+/// Records a human's decision (APPROVED/REJECTED) on one recommendation - called by
+/// ai-service/approval_cli.py, the first place in this project a human actually decides
+/// anything. This is the second write route in this class; see this class's top-level comment
+/// and IntegrationRecommendation.RecordDecision()'s comment for the safety reasoning (it refuses
+/// to overwrite a decision that already exists, and refuses any status other than
+/// APPROVED/REJECTED). Deciding is NOT acting: nothing here, or anywhere yet in this project,
+/// does anything to FHIR or a clinical resource as a result of an APPROVED row - that's the
+/// separate, not-yet-built, controlled execution step.
+///
+/// Expected JSON body: {"approvalStatus":"APPROVED","approvedBy":"...","approvalNotes":"..."}
+ClassMethod DecideRecommendation(pID As %Integer) As %Status
+{
+    Set tResult = ##class(%DynamicObject).%New()
+    Try {
+        Set tBody = ##class(%DynamicObject).%FromJSON(%request.Content)
+
+        Set tSC = ##class(HOSPITAL.NewProduction.IntegrationRecommendation).RecordDecision(
+            pID,
+            tBody.approvalStatus,
+            tBody.approvedBy,
+            tBody.approvalNotes
         )
 
         Set tResult.success = $$$ISOK(tSC)

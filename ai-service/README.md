@@ -186,15 +186,37 @@ recommendation printed either way.
 HOSPITAL namespace (same `ImportDir` workflow as everything else). No change needed to the Web
 Application you already created - the new routes are on the same dispatch class.
 
+### 6. `approval_cli.py` - where a human actually decides something
+
+A plain terminal loop - the first (and, until the React dashboard exists, only) place in this
+project a human acts on a recommendation. Lists every `PENDING` recommendation via `GET
+/recommendations?status=PENDING`, then for each one lets you `[a]pprove`, `[r]eject`, `[s]kip`,
+or `[q]uit` (quit leaves everything you haven't reached still `PENDING`). Approving or rejecting
+asks for your name (always required, for the audit trail) and a note (required when rejecting -
+you should always be able to say why; optional when approving).
+
+```bash
+python approval_cli.py
+```
+
+Decisions are saved via the new `PUT /recommendations/:id` route, which calls
+`IntegrationRecommendation.RecordDecision()` on the IRIS side. Two guards live there, not in this
+script, so they hold no matter what calls the route later: `approvalStatus` must be exactly
+`APPROVED` or `REJECTED`, and a recommendation that isn't currently `PENDING` refuses the update
+outright rather than silently overwriting an earlier decision - two people (or one person running
+this twice) can never clobber each other's review.
+
+**Approving only records the decision.** Nothing in this project yet acts on an `APPROVED`
+recommendation - that's the next, separate, more carefully designed piece below.
+
 ## What's deliberately not built yet
 
 The next steps, in order:
-1. A human-approval step (starts as a simple CLI - list `PENDING` recommendations via `GET
-   /recommendations?status=PENDING`, let a person mark one `APPROVED`/`REJECTED` with a note -
-   becomes the React dashboard later).
-2. The controlled IRIS execution step - the only piece allowed to write, and only after
+1. The controlled IRIS execution step - the only piece allowed to write, and only after
    approval, and only after re-validating the resource hasn't changed since the proposal was
    made. This is the most safety-critical piece of the whole platform and deserves its own
    careful design pass once everything upstream of it is proven.
+2. The React dashboard, replacing `approval_cli.py`'s terminal loop with something a non-engineer
+   can use.
 3. Replacing `call_llm_stub()` with a real Anthropic API call - staying stubbed for now by
    choice, not because it's blocked on a missing key.
