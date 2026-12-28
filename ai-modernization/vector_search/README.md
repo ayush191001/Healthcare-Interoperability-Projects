@@ -15,18 +15,28 @@ chunks, using IRIS's native Vector Search (`VECTOR` data type, `TO_VECTOR()`,
 ## Setup on your machine
 
 1. Compile `KnowledgeChunk.cls` into your `IRISHEALTH` instance (same way as every other
-   `.cls` in this repo).
-2. Find your `irispython` executable (same approach as the version check earlier):
+   `.cls` in this repo). Confirmed working with a minimal `Storage Default` block and no
+   hand-authored index - see git history on this file if curious why.
+2. Install the two dependencies into your existing Python 3.15 (no new Python version,
+   just two packages into the one you already have):
    ```
-   write $system.Util.InstallDirectory()
+   "C:\Users\ADMIN\AppData\Local\Python\pythoncore-3.15-64\python.exe" -m pip install -r requirements.txt
    ```
-   then from PowerShell:
+3. Copy `.env.example` to `.env` and fill in your real `_SYSTEM` password. Confirm
+   `IRIS_NAMESPACE` matches wherever you compiled `KnowledgeChunk.cls` (your Terminal prompt
+   reads `USER>`, so `USER` is almost certainly right).
+4. Run it:
    ```
-   & "C:\path\from\above\bin\irispython.exe" load_and_search.py
+   "C:\Users\ADMIN\AppData\Local\Python\pythoncore-3.15-64\python.exe" load_and_search.py
    ```
-3. Compare the output's top matches against the sandbox run below - they should match
+5. Compare the output's top matches against the sandbox run below - they should match
    exactly, since it's the same embedding function; only the search engine differs (Python
    loop vs. IRIS's `VECTOR_COSINE`).
+
+NOTE: this connects over IRIS's superserver port (1972) using the official DB-API driver,
+*not* Embedded Python - deliberately, since this instance's Embedded Python isn't configured
+("Can't get python path from CPF"). That's a separate, IRIS-install-level thing unrelated to
+the Vector Search lesson here, so this sidesteps it rather than debugging it.
 
 ## Sandbox validation (embedding_stub.py, 2026-12-26)
 

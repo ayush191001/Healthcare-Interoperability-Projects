@@ -1,0 +1,5 @@
+# intersystems-irispython: the official DB-API driver, connecting to IRIS from an
+# ordinary external Python process over the superserver port (1972 by default) -
+# no Embedded Python / CPF configuration required on the IRIS side at all.
+intersystems-irispython
+python-dotenv

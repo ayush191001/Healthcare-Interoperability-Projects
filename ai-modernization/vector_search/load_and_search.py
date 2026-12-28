@@ -1,25 +1,24 @@
-"""Load the knowledge base into IRIS and search it with Vector Search - the piece that
-actually depends on your IRIS instance, so it CANNOT be run or validated in the sandbox
-this project was built in. Everything up to this point (embedding_stub.py) was validated
-there; this script is validated by YOU running it, which is why the expected output is
-spelled out below for you to compare against.
+"""Load the knowledge base into IRIS and search it with Vector Search.
 
-PREREQUISITES ON YOUR MACHINE:
-  1. Compile KnowledgeChunk.cls (same way you've compiled every other .cls file in this
-     repo - Studio/VS Code against your IRISHEALTH instance, namespace USER or wherever
-     you've been working).
-  2. Run this script with Embedded Python against that same instance:
-         irispython load_and_search.py
-     (adjust the irispython path the same way you did for the version check, if it's
-     not on PATH: the full path from $system.Util.InstallDirectory() + \bin\irispython.exe)
+CONNECTION APPROACH: this connects from an ORDINARY external Python process (your existing
+Python 3.15 install) to IRIS over its superserver port, using the official DB-API driver
+(`intersystems-irispython`, imported as `iris` - same module name as Embedded Python's
+built-in module, but a different package, installed via pip). This is the standard way
+outside applications talk to IRIS, and - importantly for you right now - it needs NO
+Embedded Python configuration on the IRIS side at all, sidestepping the "Can't get python
+path from CPF" error entirely.
 
-WHAT "SUCCESS" LOOKS LIKE: this script prints the same four queries validated in
-embedding_stub.py's own local run, but this time the ranking and the actual stored vectors
-come from IRIS's VECTOR_COSINE function over the KnowledgeChunk table, not from Python
-computing cosine similarity by hand. You should see the SAME top match for each query as
-the sandbox's pure-Python run did (pv1_patient_class, ward3_location, fhir_encounter_class,
-pid_administrative_sex) - if any of those differ, something about the insert or the SQL is
-wrong, not something about the search concept.
+This script still cannot be run or validated in the sandbox this project was built in (no
+IRIS instance there) - it's validated by you running it, same as before. The expected
+output (to compare against) is in README.md.
+
+SETUP ON YOUR MACHINE:
+    cd ai-modernization/vector_search
+    "C:\\Users\\ADMIN\\AppData\\Local\\Python\\pythoncore-3.15-64\\python.exe" -m pip install -r requirements.txt
+    copy .env.example .env
+    # edit .env: set IRIS_PASSWORD to your real _SYSTEM password, confirm IRIS_NAMESPACE
+    # matches where you compiled KnowledgeChunk.cls (USER, based on your Terminal prompt)
+    "C:\\Users\\ADMIN\\AppData\\Local\\Python\\pythoncore-3.15-64\\python.exe" load_and_search.py
 """
 
 import os
@@ -28,8 +27,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from embedding_stub import embed_text, vector_to_iris_literal  # noqa: E402
 
-import iris  # noqa: E402  (only importable inside Embedded Python / irispython)
+from dotenv import load_dotenv  # noqa: E402
+import iris  # noqa: E402  (the intersystems-irispython pip package, NOT Embedded Python's built-in module)
 
+load_dotenv()
 
 TABLE = "HOSPITAL_AIModernization.KnowledgeChunk"
 DIMS = 128  # must match KnowledgeChunk.cls's Embedding property LEN, and embedding_stub's default
@@ -43,44 +44,61 @@ KNOWLEDGE_BASE = {
 }
 
 
-def load_knowledge_base() -> None:
+def get_connection():
+    return iris.connect(
+        os.environ.get("IRIS_HOSTNAME", "localhost"),
+        int(os.environ.get("IRIS_PORT", "1972")),
+        os.environ.get("IRIS_NAMESPACE", "USER"),
+        os.environ.get("IRIS_USERNAME", "_SYSTEM"),
+        os.environ.get("IRIS_PASSWORD", ""),
+    )
+
+
+def load_knowledge_base(cursor) -> None:
     """Clears and repopulates the table, so this script is safe to re-run."""
-    iris.sql.exec(f"DELETE FROM {TABLE}")
+    cursor.execute(f"DELETE FROM {TABLE}")
     for key, text in KNOWLEDGE_BASE.items():
         vec_literal = vector_to_iris_literal(embed_text(text, dims=DIMS))
-        iris.sql.exec(
+        cursor.execute(
             f"INSERT INTO {TABLE} (ChunkText, SourceLabel, Embedding) "
             f"VALUES (?, ?, TO_VECTOR(?, DOUBLE, {DIMS}))",
-            text, key, vec_literal,
+            [text, key, vec_literal],
         )
     print(f"Loaded {len(KNOWLEDGE_BASE)} knowledge chunks into {TABLE}.")
 
 
-def search(query: str, top_n: int = 1):
+def search(cursor, query: str, top_n: int = 1):
     query_vec_literal = vector_to_iris_literal(embed_text(query, dims=DIMS))
-    result = iris.sql.exec(
+    cursor.execute(
         f"SELECT TOP {int(top_n)} ChunkText, SourceLabel, "
         f"VECTOR_COSINE(Embedding, TO_VECTOR(?, DOUBLE, {DIMS})) AS Score "
         f"FROM {TABLE} ORDER BY Score DESC",
-        query_vec_literal,
+        [query_vec_literal],
     )
-    return list(result)
+    return cursor.fetchall()
 
 
 if __name__ == "__main__":
-    load_knowledge_base()
-    print()
-
-    queries = [
-        "what does patient class I mean",
-        "what ward is WARD3",
-        "how does FHIR represent an inpatient encounter",
-        "what do the administrative sex codes mean",
-    ]
-
-    for query in queries:
-        rows = search(query, top_n=1)
-        print(f"Query: {query!r}")
-        for row in rows:
-            print(f"  Top match: {row[1]} (score={row[2]:.3f}) -> {row[0]}")
+    connection = get_connection()
+    cursor = connection.cursor()
+    try:
+        load_knowledge_base(cursor)
+        connection.commit()
         print()
+
+        queries = [
+            "what does patient class I mean",
+            "what ward is WARD3",
+            "how does FHIR represent an inpatient encounter",
+            "what do the administrative sex codes mean",
+        ]
+
+        for query in queries:
+            rows = search(cursor, query, top_n=1)
+            print(f"Query: {query!r}")
+            for row in rows:
+                print(f"  Top match: {row[1]} (score={row[2]:.3f}) -> {row[0]}")
+            print()
+    finally:
+        cursor.close()
+        connection.close()

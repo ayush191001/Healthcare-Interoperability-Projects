@@ -2,3 +2,4 @@ security_audit/audit_log.jsonl
 __pycache__/
 *.pyc
 orchestrator/demo_audit_log.jsonl
+vector_search/.env
