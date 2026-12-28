@@ -234,7 +234,7 @@ def propose_mapping_stub(segments: dict[str, list[str]]) -> list[FieldMapping]:
             reasoning=(
                 f"Ward '{ward}' and room '{room}' read from PV1-3's standard four-component format. "
                 "Confidence is 0.8, not higher, because this repo doesn't yet have a Location "
-                "resource registry to resolve 'WARD3' to a real FHIR Location reference - this "
+                f"resource registry to resolve '{ward}' to a real FHIR Location reference - this "
                 "proposes a display string, not a resolved reference, and a human should confirm "
                 "that's acceptable for now."
                 if ward else "PV1-3 is empty - no location on this visit record."
