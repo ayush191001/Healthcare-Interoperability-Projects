@@ -16,34 +16,14 @@ Property SourceLabel As %String(MAXLEN = 200);
 /// vector's length or VECTOR_COSINE will refuse to compare them.
 Property Embedding As %Vector(DATATYPE = "DOUBLE", LEN = 128);
 
-/// Index on the vector column - required for Vector Search to use an approximate nearest-
-/// neighbor index rather than a full table scan once the knowledge base grows past a
-/// trivial number of rows. For this learning-scale knowledge base (a handful of chunks) a
-/// scan would work fine without this, but the index is included because it's the piece that
-/// actually demonstrates Vector Search's real feature, not just the VECTOR data type.
-Index EmbeddingHNSW On Embedding As HNSW(Distance = "Cosine");
+/// An HNSW vector index belongs here once the basic class is confirmed compiling cleanly -
+/// deliberately left out of this first version rather than guess at exact syntax and risk
+/// the same parse error twice. For a knowledge base this small, a full-table VECTOR_COSINE
+/// scan (no index at all) works correctly; the index only matters for scale. Added back in
+/// as a follow-up once load_and_search.py is confirmed working without it.
 
 Storage Default
 {
-<Data name="KnowledgeChunkDefaultData">
-<Value name="1">
-<Value>%%CLASSNAME</Value>
-</Value>
-<Value name="2">
-<Value>ChunkText</Value>
-</Value>
-<Value name="3">
-<Value>SourceLabel</Value>
-</Value>
-<Value name="4">
-<Value>Embedding</Value>
-</Value>
-</Data>
-<DataLocation>^HOSPITAL.AIModernization.KnowledgeChunkD</DataLocation>
-<DefaultData>KnowledgeChunkDefaultData</DefaultData>
-<IdLocation>^HOSPITAL.AIModernization.KnowledgeChunkD</IdLocation>
-<IndexLocation>^HOSPITAL.AIModernization.KnowledgeChunkI</IndexLocation>
-<StreamLocation>^HOSPITAL.AIModernization.KnowledgeChunkS</StreamLocation>
 <Type>%Storage.Persistent</Type>
 }
 
